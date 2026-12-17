@@ -22,8 +22,15 @@ are MPL-2.0; the new Stremio provider is original 0BSD code, with no bundled tor
 
    ```
    python3 sdk/spool-provider.py build . --output dist/<id>-<version>.szo
-   python3 sdk/spool-provider.py feed dist/<id>-<version>.szo --url <where the release serves it>
+   python3 sdk/spool-provider.py feed dist/<id>-<version>.szo --url <where the release serves it> \
+       --notes "<what changed, in one sentence>"
    ```
+
+   `--notes` is optional. Spool shows it as "What's new" for that version, word for word, so it
+   must be plain text on one line: 1 to 300 characters, no line breaks or control characters, and
+   no links (nothing containing `://`). `store.py check` refuses an entry whose `notes` break these
+   limits, because Spool would drop them. Notes belong to one version: a bump takes them from the
+   new release and removes them when that release has none.
 
    Package URLs must use HTTPS; their filenames are opaque. Both existing `.tar.zst`
    URLs and `.szo` or extensionless URLs are accepted. The downloaded bytes,

@@ -7,8 +7,9 @@
 
 An entry is the feed entry a provider publishes with each release
 (spool-provider.py feed): id, name, version, format, url, size, sha256 and
-optionally summary, publisher and homepage. First-party entries
-(official.txt) also name the `feed` they are kept current from.
+optionally summary, publisher, homepage and notes (what changed in this
+version). First-party entries (official.txt) also name the `feed` they are
+kept current from.
 """
 from __future__ import annotations
 
@@ -27,8 +28,8 @@ sdk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sdk)
 
 REQUIRED = ("id", "name", "version", "format", "url", "size", "sha256", "appleAppStore")
-OPTIONAL = ("summary", "publisher", "homepage", "feed")
-LISTED = REQUIRED + ("summary", "publisher", "homepage")
+OPTIONAL = ("summary", "publisher", "homepage", "notes", "feed")
+LISTED = REQUIRED + ("summary", "publisher", "homepage", "notes")
 ICON_TYPES = {".svg": "image/svg+xml", ".png": "image/png"}
 
 
@@ -77,6 +78,14 @@ def check_entry(entry: dict, name: str | None = None) -> tuple[dict, dict[str, b
         fail(f"{entry['id']}: url must be an https link")
     if not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]):
         fail(f"{entry['id']}: sha256 must be 64 lowercase hex digits")
+    if "notes" in entry:
+        # Spool drops notes outside the SDK's rule, so never publish them.
+        try:
+            if not isinstance(entry["notes"], str):
+                raise ValueError
+            sdk.release_notes(entry["notes"])
+        except ValueError:
+            fail(f"{entry['id']}: notes must be one line of plain text, 1 to {sdk.MAX_NOTES} characters, without links")
     archive = fetch(entry["url"], sdk.MAX_ARCHIVE)
     if len(archive) != entry["size"] or hashlib.sha256(archive).hexdigest() != entry["sha256"]:
         fail(f"{entry['id']}: the download does not match its size and sha256")
@@ -108,6 +117,7 @@ def bump() -> None:
         latest = json.loads(fetch(entry["feed"], 64 * 1024))
         if version_key(latest.get("version", "0")) <= version_key(entry["version"]):
             continue
+        # Built from the feed alone, so notes from an older release never carry over.
         latest = {key: latest[key] for key in REQUIRED + OPTIONAL if key in latest}
         latest["feed"] = entry["feed"]
         # Store inclusion is curated policy, never controlled by a provider feed.

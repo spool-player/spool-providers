@@ -81,5 +81,87 @@ class AppleStorePolicy(unittest.TestCase):
                         self.assertEqual(rows[0][key], latest[key])
 
 
+class ReleaseNotes(unittest.TestCase):
+    """Notes reach the catalogue only in the form Spool shows, and only for their own version."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = root = pathlib.Path(directory.name)
+        (root / "providers").mkdir()
+        (root / "official.txt").write_text("spool.test\n")
+        self.payloads = {}
+        for target in (patch.object(store, "ROOT", root),
+                       patch.object(store, "fetch", side_effect=lambda url, limit: self.payloads[url])):
+            self.fetch = target.start()
+            self.addCleanup(target.stop)
+        self.feed = "https://releases.example/feed.json"
+        self.path = root / "providers/spool.test.json"
+
+    def release(self, version, notes=None):
+        source = self.root / "source"
+        (source / "logic").mkdir(parents=True, exist_ok=True)
+        (source / "logic/provider.mjs").write_text("export function createSource() { return { describe: () => ({}) }; }\n")
+        manifest = {"format": 3, "capabilities": [], "id": "spool.test", "name": "Example Add-on",
+                    "version": version, "entry": "logic/provider.mjs"}
+        (source / "manifest.json").write_text(json.dumps(manifest))
+        package = store.sdk.build(source, self.root / f"{version}.szo")
+        entry = store.sdk.feed(package, f"https://releases.example/{version}.szo", notes)
+        self.payloads[entry["url"]] = package.read_bytes()
+        return entry
+
+    def publish(self, entry):
+        entry = dict(entry, appleAppStore=True, feed=self.feed)
+        self.path.write_text(json.dumps(entry))
+        return entry
+
+    def site_rows(self):
+        store.site(self.root / "site")
+        return {name: json.loads((self.root / "site" / name).read_text())["providers"]
+                for name in ("official.json", "index.json")}
+
+    def test_valid_notes_pass_check_bump_and_site(self):
+        self.publish(self.release("1.0.0", "Fixes sign-in for alex@example.com."))
+        latest = self.release("1.1.0", "  Adds a search filter for Example Add-on.  ")
+        self.payloads[self.feed] = json.dumps(latest).encode()
+        for notes in ("A", "x" * store.sdk.MAX_NOTES, "  Padded, but one line.  ", "Café, naïve, 日本語."):
+            with self.subTest(notes=notes):
+                store.check_entry(dict(json.loads(self.path.read_text()), notes=notes), "spool.test")
+        store.bump()
+        self.assertEqual(json.loads(self.path.read_text())["notes"], "Adds a search filter for Example Add-on.")
+        store.check([str(self.path)])
+        for name, rows in self.site_rows().items():
+            with self.subTest(file=name):
+                self.assertEqual(rows[0]["version"], "1.1.0")
+                self.assertEqual(rows[0]["notes"], "Adds a search filter for Example Add-on.")
+
+    def test_check_refuses_notes_spool_would_drop(self):
+        entry = self.publish(self.release("1.0.0"))
+        for notes in (None, 42, ["Fixes sign-in."], "", "   ", "x" * (store.sdk.MAX_NOTES + 1),
+                      "Fixes sign-in.\nAdds search.", "Fixes\rsign-in.", "Fixes\tsign-in.", "Fixes\x7fsign-in.",
+                      "Fixes\x85sign-in.", "Details at https://example.com/notes", "See example.com://notes"):
+            with self.subTest(notes=notes), self.assertRaisesRegex(SystemExit, r"^store: spool\.test: notes must be"):
+                store.check_entry(dict(entry, notes=notes), "spool.test")
+        self.fetch.assert_not_called()
+
+    def test_bump_to_a_release_without_notes_drops_the_old_ones(self):
+        self.publish(self.release("1.0.0", "Fixes sign-in."))
+        self.payloads[self.feed] = json.dumps(self.release("1.1.0")).encode()
+        store.bump()
+        updated = json.loads(self.path.read_text())
+        self.assertEqual(updated["version"], "1.1.0")
+        self.assertNotIn("notes", updated)
+        for rows in self.site_rows().values():
+            self.assertNotIn("notes", rows[0])
+
+    def test_entry_without_notes_is_listed_exactly_as_before(self):
+        entry = self.publish(self.release("1.0.0"))
+        before = {key: entry[key] for key in
+                  ("id", "name", "version", "format", "url", "size", "sha256", "appleAppStore")}
+        for name, rows in self.site_rows().items():
+            with self.subTest(file=name):
+                self.assertEqual(rows, [dict(before, official=True)])
+
+
 if __name__ == "__main__":
     unittest.main()

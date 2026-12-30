@@ -10,5 +10,16 @@
   "publisher": "Spool",
   "homepage": "https://github.com/spool-player/spool-jellyfin",
   "feed": "https://github.com/spool-player/spool-jellyfin/releases/latest/download/spool-provider.json",
-  "appleAppStore": true
+  "appleAppStore": true,
+  "releases": [
+    {
+      "version": "0.2.27",
+      "url": "https://github.com/spool-player/spool-jellyfin/releases/download/v0.2.27/spool.jellyfin-0.2.27.szo",
+      "size": 56516,
+      "sha256": "ee2739a4b1af92e8d8cd44d45981cb8fbaafbbb7e1d92dffa00d0b66055310d3",
+      "requires": [
+        "liveTv"
+      ]
+    }
+  ]
 }

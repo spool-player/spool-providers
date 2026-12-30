@@ -10,5 +10,16 @@
   "publisher": "Spool",
   "homepage": "https://github.com/spool-player/spool-emby",
   "feed": "https://github.com/spool-player/spool-emby/releases/latest/download/spool-provider.json",
-  "appleAppStore": true
+  "appleAppStore": true,
+  "releases": [
+    {
+      "version": "0.1.18",
+      "url": "https://github.com/spool-player/spool-emby/releases/download/v0.1.18/spool.emby-0.1.18.szo",
+      "size": 64771,
+      "sha256": "52af0c3f0115b6dd8ebf4d5f9291889a918ef0424f5c9117834f18c7be11c0ed",
+      "requires": [
+        "liveTv"
+      ]
+    }
+  ]
 }
